@@ -3,23 +3,14 @@ import { getAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 
-// const firebaseConfig = {
-//     apiKey: "AIzaSyCyXB4GvjghP6fW1Ua4XEbMPxH_fH5YPBE",
-//     authDomain: "grad-therapy.firebaseapp.com",
-//     projectId: "grad-therapy",
-//     storageBucket: "grad-therapy.firebasestorage.app",
-//     messagingSenderId: "1084789174389",
-//     appId: "1:1084789174389:web:placeholder", // Replace with actual web app ID if available
-// };
-
 const firebaseConfig = {
-    apiKey: "AIzaSyDb93otv8uKPQKlqdpoL2G4IJGKUydnEu4",
-    authDomain: "grad-therapy.firebaseapp.com",
-    projectId: "grad-therapy",
-    storageBucket: "grad-therapy.firebasestorage.app",
-    messagingSenderId: "1084789174389",
-    appId: "1:1084789174389:web:452c4b2db0de8d4913c83c",
-    measurementId: "G-ZPZ38YHGEN"
+    apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+    authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+    projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+    storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+    messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+    appId: import.meta.env.VITE_FIREBASE_APP_ID,
+    measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID
 };
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
