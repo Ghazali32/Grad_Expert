@@ -3,7 +3,18 @@ import Config from '../config';
 
 const login = async (data) => {
     try {
-        const res = await axios.post(`${Config.url}/api/auth/login`, data);
+        // Convert data to FormData for backend compatibility
+        console.log('Logging in with data:', data);
+        const formData = new FormData();
+        Object.keys(data).forEach(key => {
+            formData.append(key, data[key]);
+        });
+
+        const res = await axios.post(`${Config.url}/api/auth/login`, formData, {
+            headers: {
+                'Content-Type': 'multipart/form-data'
+            }
+        });
         return {
             Status: 'success',
             Message: res.data.message,
@@ -20,10 +31,13 @@ const login = async (data) => {
 
 const getUserForDashboard = async ({ expertId, day, filterType }) => {
     try {
-        const res = await axios.post(`${Config.url}/api/expert/connectedUsersDashboard`, {
-            expertId,
-            day,
-            filterType
+        const formData = new FormData();
+        formData.append('expertId', expertId);
+        formData.append('day', day);
+        formData.append('filterType', filterType);
+
+        const res = await axios.post(`${Config.url}/api/expert/connectedUsersDashboard`, formData, {
+            headers: { 'Content-Type': 'multipart/form-data' }
         });
         return { status: 'success', patientList: res.data.connectedUserList };
     } catch (e) {
@@ -36,10 +50,14 @@ const getUserForDashboard = async ({ expertId, day, filterType }) => {
 
 const getPatientParameterDetails = async ({ userId, day, token }) => {
     try {
+        const formData = new FormData();
+        formData.append('userId', userId);
+        formData.append('day', day);
+
         const res = await axios.post(
             `${Config.url}/api/patient/userParaDetails`,
-            { userId, day },
-            { headers: { Authorization: `Bearer ${token}` } }
+            formData,
+            { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'multipart/form-data' } }
         );
         return {
             status: 'success',
@@ -56,10 +74,13 @@ const getPatientParameterDetails = async ({ userId, day, token }) => {
 
 const getParameterList = async ({ userId, token }) => {
     try {
+        const formData = new FormData();
+        formData.append('userId', userId);
+
         const res = await axios.post(
             `${Config.url}/api/dashboard/userDshboard`,
-            { userId },
-            { headers: { Authorization: `Bearer ${token}` } }
+            formData,
+            { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'multipart/form-data' } }
         );
         return { status: 'success', parameterList: res.data.dayEntryList };
     } catch (e) {
@@ -72,10 +93,13 @@ const getParameterList = async ({ userId, token }) => {
 
 const checkUserIsApprove = async ({ userId, token }) => {
     try {
+        const formData = new FormData();
+        formData.append('userId', userId);
+
         const res = await axios.post(
             `${Config.url}/api/auth/checkUserIsApprove`,
-            { userId },
-            { headers: { Authorization: `Bearer ${token}` } }
+            formData,
+            { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'multipart/form-data' } }
         );
         return { status: res.data.status, message: res.data.message };
     } catch (e) {
@@ -88,10 +112,13 @@ const checkUserIsApprove = async ({ userId, token }) => {
 
 const getUser = async ({ userId, token }) => {
     try {
+        const formData = new FormData();
+        formData.append('userId', userId);
+
         const res = await axios.post(
             `${Config.url}/api/auth/getuser`,
-            { userId },
-            { headers: { Authorization: `Bearer ${token}` } }
+            formData,
+            { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'multipart/form-data' } }
         );
         return { status: 'success', patientDetails: res.data.userDetails };
     } catch (e) {
@@ -104,10 +131,15 @@ const getUser = async ({ userId, token }) => {
 
 const addParameter1 = async (data, token) => {
     try {
+        const formData = new FormData();
+        Object.keys(data).forEach(key => {
+            formData.append(key, data[key]);
+        });
+
         const res = await axios.post(
             `${Config.url}/api/parameter/parameter1`,
-            data,
-            { headers: { Authorization: `Bearer ${token}` } }
+            formData,
+            { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'multipart/form-data' } }
         );
         return { status: 'success' };
     } catch (e) {
@@ -120,10 +152,15 @@ const addParameter1 = async (data, token) => {
 
 const addParameter2 = async (data, token) => {
     try {
+        const formData = new FormData();
+        Object.keys(data).forEach(key => {
+            formData.append(key, data[key]);
+        });
+
         const res = await axios.post(
             `${Config.url}/api/parameter/parameter2`,
-            data,
-            { headers: { Authorization: `Bearer ${token}` } }
+            formData,
+            { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'multipart/form-data' } }
         );
         return { status: 'success' };
     } catch (e) {
@@ -136,10 +173,15 @@ const addParameter2 = async (data, token) => {
 
 const updateParameter1 = async (data, token) => {
     try {
+        const formData = new FormData();
+        Object.keys(data).forEach(key => {
+            formData.append(key, data[key]);
+        });
+
         const res = await axios.post(
             `${Config.url}/api/parameter/updateParameter1`,
-            data,
-            { headers: { Authorization: `Bearer ${token}` } }
+            formData,
+            { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'multipart/form-data' } }
         );
         return { status: 'success' };
     } catch (e) {
@@ -152,10 +194,15 @@ const updateParameter1 = async (data, token) => {
 
 const updateParameter2 = async (data, token) => {
     try {
+        const formData = new FormData();
+        Object.keys(data).forEach(key => {
+            formData.append(key, data[key]);
+        });
+
         const res = await axios.post(
             `${Config.url}/api/parameter/updateParameter2`,
-            data,
-            { headers: { Authorization: `Bearer ${token}` } }
+            formData,
+            { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'multipart/form-data' } }
         );
         return { status: 'success' };
     } catch (e) {
@@ -168,10 +215,13 @@ const updateParameter2 = async (data, token) => {
 
 const getParameter1ById = async ({ parameterId, token }) => {
     try {
+        const formData = new FormData();
+        formData.append('parameterId', parameterId);
+
         const res = await axios.post(
             `${Config.url}/api/parameter/getParameter1ById`,
-            { parameterId },
-            { headers: { Authorization: `Bearer ${token}` } }
+            formData,
+            { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'multipart/form-data' } }
         );
         return { status: 'success', parameter1Details: res.data.parameter1DetailsById };
     } catch (e) {
@@ -184,10 +234,13 @@ const getParameter1ById = async ({ parameterId, token }) => {
 
 const getParameter2ById = async ({ parameterId, token }) => {
     try {
+        const formData = new FormData();
+        formData.append('parameterId', parameterId);
+
         const res = await axios.post(
             `${Config.url}/api/parameter/getParameter2ById`,
-            { parameterId },
-            { headers: { Authorization: `Bearer ${token}` } }
+            formData,
+            { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'multipart/form-data' } }
         );
         return { status: 'success', parameter2Details: res.data.parameter2DetailsById };
     } catch (e) {
@@ -200,10 +253,14 @@ const getParameter2ById = async ({ parameterId, token }) => {
 
 const getRecommendationList = async ({ userId, day, token }) => {
     try {
+        const formData = new FormData();
+        formData.append('userId', userId);
+        formData.append('day', day);
+
         const res = await axios.post(
             `${Config.url}/api/recomdation/getRecomdatiion`,
-            { userId, day },
-            { headers: { Authorization: `Bearer ${token}` } }
+            formData,
+            { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'multipart/form-data' } }
         );
         return { status: 'success', recommendationList: res.data.recomdationDetails || [] };
     } catch (e) {
@@ -216,10 +273,15 @@ const getRecommendationList = async ({ userId, day, token }) => {
 
 const addRecommendation = async (data, token) => {
     try {
+        const formData = new FormData();
+        Object.keys(data).forEach(key => {
+            formData.append(key, data[key]);
+        });
+
         const res = await axios.post(
             `${Config.url}/api/recomdation/sendRecomdation`,
-            data,
-            { headers: { Authorization: `Bearer ${token}` } }
+            formData,
+            { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'multipart/form-data' } }
         );
         return { status: 'success', message: res.data.message };
     } catch (e) {
@@ -232,10 +294,13 @@ const addRecommendation = async (data, token) => {
 
 const searchNonConnectedPatient = async ({ userNameAndMobileNumber, token }) => {
     try {
+        const formData = new FormData();
+        formData.append('userNameAndMobileNumber', userNameAndMobileNumber);
+
         const res = await axios.post(
             `${Config.url}/api/expert/searchNotConnectedUsers`,
-            { userNameAndMobileNumber },
-            { headers: { Authorization: `Bearer ${token}` } }
+            formData,
+            { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'multipart/form-data' } }
         );
         return { status: 'success', patientList: res.data.searchedUsersList || [] };
     } catch (e) {
@@ -248,10 +313,14 @@ const searchNonConnectedPatient = async ({ userNameAndMobileNumber, token }) => 
 
 const addPatientToConnected = async ({ userId, expertId, token }) => {
     try {
+        const formData = new FormData();
+        formData.append('userId', userId);
+        formData.append('expertId', expertId);
+
         const res = await axios.post(
             `${Config.url}/api/expert/connection`,
-            { userId, expertId },
-            { headers: { Authorization: `Bearer ${token}` } }
+            formData,
+            { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'multipart/form-data' } }
         );
         return { status: 'success', message: res.data.message };
     } catch (e) {
