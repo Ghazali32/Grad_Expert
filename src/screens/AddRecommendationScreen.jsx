@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { FiArrowLeft, FiUpload, FiX } from 'react-icons/fi';
+import { FiArrowLeft, FiUpload, FiX, FiMic, FiSquare } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import axios from 'axios';
 
@@ -26,6 +26,76 @@ const AddRecommendationScreen = () => {
     const [images, setImages] = useState([]);
     const [audioFile, setAudioFile] = useState(null);
     const [audioPreviewUrl, setAudioPreviewUrl] = useState('');
+
+    // Audio recording states
+    const [isRecording, setIsRecording] = useState(false);
+    const [recordingTime, setRecordingTime] = useState(0);
+    const mediaRecorderRef = useRef(null);
+    const audioChunksRef = useRef([]);
+    const recordingIntervalRef = useRef(null);
+
+    // Start audio recording
+    const startRecording = async () => {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            
+            const mediaRecorder = new MediaRecorder(stream);
+            mediaRecorderRef.current = mediaRecorder;
+            audioChunksRef.current = [];
+
+            mediaRecorder.ondataavailable = (event) => {
+                if (event.data.size > 0) {
+                    audioChunksRef.current.push(event.data);
+                }
+            };
+
+            mediaRecorder.onstop = () => {
+                const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+                const audioFile = new File([audioBlob], `recording-${Date.now()}.webm`, { type: 'audio/webm' });
+                
+                setAudioFile(audioFile);
+                const audioUrl = URL.createObjectURL(audioBlob);
+                setAudioPreviewUrl(audioUrl);
+
+                // Stop all tracks
+                stream.getTracks().forEach(track => track.stop());
+                
+                toast.success('Recording saved successfully');
+            };
+
+            mediaRecorder.start();
+            setIsRecording(true);
+            setRecordingTime(0);
+
+            // Start timer
+            recordingIntervalRef.current = setInterval(() => {
+                setRecordingTime((prev) => prev + 1);
+            }, 1000);
+
+        } catch (error) {
+            console.error('Error accessing microphone:', error);
+            toast.error('Could not access microphone. Please check permissions.');
+        }
+    };
+
+    // Stop audio recording
+    const stopRecording = () => {
+        if (mediaRecorderRef.current && isRecording) {
+            mediaRecorderRef.current.stop();
+            setIsRecording(false);
+            
+            if (recordingIntervalRef.current) {
+                clearInterval(recordingIntervalRef.current);
+            }
+        }
+    };
+
+    // Format recording time
+    const formatTime = (seconds) => {
+        const mins = Math.floor(seconds / 60);
+        const secs = seconds % 60;
+        return `${mins}:${secs.toString().padStart(2, '0')}`;
+    };
 
     const handleImageUpload = (e) => {
         const files = Array.from(e.target.files || []);
@@ -69,8 +139,20 @@ const AddRecommendationScreen = () => {
     };
 
     const removeAudio = () => {
+        // Stop recording if in progress
+        if (isRecording) {
+            stopRecording();
+        }
+        
+        // Clean up
         setAudioFile(null);
         setAudioPreviewUrl('');
+        setRecordingTime(0);
+        
+        // Clear any recording intervals
+        if (recordingIntervalRef.current) {
+            clearInterval(recordingIntervalRef.current);
+        }
     };
 
     const validateForm = () => {
@@ -273,24 +355,60 @@ const AddRecommendationScreen = () => {
                         <label className="block text-gray-700 font-semibold mb-3">
                             Audio Feedback
                         </label>
-                        <div className="flex items-center gap-4 mb-4">
-                            <input
-                                type="file"
-                                id="audio-upload"
-                                accept="audio/*"
-                                onChange={handleAudioUpload}
-                                className="hidden"
-                            />
-                            <label
-                                htmlFor="audio-upload"
-                                className="flex items-center gap-2 px-4 py-2 bg-blue-100 text-blue-700 rounded-lg cursor-pointer hover:bg-blue-200 transition font-semibold"
-                            >
-                                <FiUpload size={18} />
-                                Record / Upload Audio
-                            </label>
+                        
+                        <div className="flex items-center gap-3 mb-4">
+                            {/* Record Audio Button */}
+                            {!isRecording ? (
+                                <button
+                                    onClick={startRecording}
+                                    disabled={audioFile !== null}
+                                    className="flex items-center gap-2 px-4 py-2 bg-red-100 text-red-700 rounded-lg hover:bg-red-200 transition font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                    <FiMic size={18} />
+                                    Record Audio
+                                </button>
+                            ) : (
+                                <button
+                                    onClick={stopRecording}
+                                    className="flex items-center gap-2 px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition font-semibold animate-pulse"
+                                >
+                                    <FiSquare size={18} />
+                                    Stop Recording ({formatTime(recordingTime)})
+                                </button>
+                            )}
+
+                            {/* Upload Audio Button */}
+                            <div>
+                                <input
+                                    type="file"
+                                    id="audio-upload"
+                                    accept="audio/*"
+                                    onChange={handleAudioUpload}
+                                    disabled={isRecording}
+                                    className="hidden"
+                                />
+                                <label
+                                    htmlFor="audio-upload"
+                                    className={`flex items-center gap-2 px-4 py-2 bg-blue-100 text-blue-700 rounded-lg cursor-pointer hover:bg-blue-200 transition font-semibold ${
+                                        isRecording ? 'opacity-50 cursor-not-allowed' : ''
+                                    }`}
+                                >
+                                    <FiUpload size={18} />
+                                    Upload Audio
+                                </label>
+                            </div>
                         </div>
 
-                        {audioPreviewUrl && (
+                        {isRecording && (
+                            <div className="bg-red-50 border border-red-200 p-3 rounded-lg mb-4">
+                                <p className="text-red-700 text-sm flex items-center gap-2">
+                                    <span className="w-2 h-2 bg-red-500 rounded-full animate-pulse"></span>
+                                    Recording in progress... Click "Stop Recording" when done
+                                </p>
+                            </div>
+                        )}
+
+                        {audioPreviewUrl && !isRecording && (
                             <div className="bg-gray-50 p-4 rounded-lg">
                                 <div className="flex items-center justify-between mb-3">
                                     <p className="text-gray-700 font-semibold">{audioFile?.name}</p>
