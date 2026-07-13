@@ -1,46 +1,19 @@
-import React, { useState, useEffect } from 'react';
-import { RecaptchaVerifier, signInWithPhoneNumber } from "firebase/auth";
-import { auth } from '../firebase';
+import React, { useState } from 'react';
 import { useAuth } from '../store/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import API from '../api';
 import toast, { Toaster } from 'react-hot-toast';
 import { FiPhone, FiLock } from 'react-icons/fi';
 import axios from 'axios';
-import moment from 'moment';
 
 const LoginScreen = () => {
     const [phoneNumber, setPhoneNumber] = useState('');
     const [otp, setOtp] = useState('');
     const [step, setStep] = useState('PHONE'); // PHONE or OTP
     const [loading, setLoading] = useState(false);
-    const [confirmationResult, setConfirmationResult] = useState(null);
+    const [requestId, setRequestId] = useState(null);
     const { login } = useAuth();
     const navigate = useNavigate();
-    const recaptchaVerifierRef = React.useRef(null);
-
-    useEffect(() => {
-        // Initialize Recaptcha
-        const initRecaptcha = async () => {
-            if (!recaptchaVerifierRef.current && document.getElementById('recaptcha-container')) {
-                try {
-                    recaptchaVerifierRef.current = new RecaptchaVerifier(auth, 'recaptcha-container', {
-                        'size': 'invisible',
-                        'callback': (response) => {
-                            console.log("Recaptcha verified");
-                        },
-                        'expired-callback': () => {
-                            console.log("Recaptcha expired");
-                        }
-                    });
-                    // Render logic if needed, invisible handles it auto usually
-                } catch (err) {
-                    console.error("Recaptcha Init Error", err);
-                }
-            }
-        };
-        initRecaptcha();
-    }, []);
 
     const handleSendOtp = async () => {
         if (!phoneNumber || phoneNumber.length < 10) {
@@ -50,34 +23,26 @@ const LoginScreen = () => {
 
         setLoading(true);
 
-        const formattedNumber = phoneNumber.startsWith('+') ? phoneNumber : `+91${phoneNumber}`;
-        const appVerifier = recaptchaVerifierRef.current;
-
-        console.log("Debug Auth:", auth);
-        console.log("Debug Number:", formattedNumber);
-        console.log("Debug Verifier:", appVerifier);
-
-        if (!appVerifier) {
-            toast.error("Recaptcha not initialized. Please refresh.");
-            setLoading(false);
-            return;
-        }
+        // Strip any +91 prefix — backend expects raw 10-digit number
+        const sanitizedMobile = phoneNumber.replace(/^\+91/, '').replace(/^\+/, '');
 
         try {
-            const confirmation = await signInWithPhoneNumber(auth, formattedNumber, appVerifier);
-            setConfirmationResult(confirmation);
-            setStep('OTP');
-            toast.success("OTP Sent Successfully!");
-        } catch (error) {
-            console.error("SignIn Error:", error);
-            toast.error(error.message || "Failed to send OTP");
-            if (recaptchaVerifierRef.current) {
-                try {
-                    recaptchaVerifierRef.current.clear();
-                    recaptchaVerifierRef.current = null;
-                    // Re-init happens on effect logic or manually
-                } catch (e) { console.error(e) }
+            const res = await API.sendOtp({
+                mobile: sanitizedMobile,
+                countryCode: '91',
+                role: 'expert',
+            });
+
+            if (res.Status === 'success') {
+                setRequestId(res.requestId);
+                setStep('OTP');
+                toast.success("OTP Sent Successfully!");
+            } else {
+                toast.error(res.message || "Failed to send OTP");
             }
+        } catch (error) {
+            console.error("Send OTP Error:", error);
+            toast.error(error.message || "Failed to send OTP");
         } finally {
             setLoading(false);
         }
@@ -90,46 +55,31 @@ const LoginScreen = () => {
         }
 
         setLoading(true);
-        try {
-            const result = await confirmationResult.confirm(otp);
-            const user = result.user;
 
-            // 1. Call Login API
-            // Ensure we send only the 10-digit number to the backend, removing +91 if present in input
-            const sanitizedMobile = phoneNumber.replace(/^\+91/, '').replace(/^\+/, '');
-            const apiRes = await API.login({
+        const sanitizedMobile = phoneNumber.replace(/^\+91/, '').replace(/^\+/, '');
+
+        try {
+            const res = await API.verifyOtp({
                 mobile: sanitizedMobile,
-                deviceId: '66b5f7b47c6a9a001c6d8e52' // Hardcoded valid ObjectId for web testing
+                otp,
+                requestId,
+                role: 'expert',
+                countryCode: '91',
             });
 
-            if (apiRes.Status === 'success' && apiRes.token && apiRes.expertId) {
+            if (res.Status === 'success' && res.token && res.expertId) {
+                // Set auth header for subsequent API calls
+                axios.defaults.headers.common['Authorization'] = `Bearer ${res.token}`;
 
-                // 2. Set Auth Header
-                axios.defaults.headers.common['Authorization'] = `Bearer ${apiRes.token}`;
-
-                // 3. Fetch Dashboard Data (Validation Step)
-                const dashboardRes = await API.getUserForDashboard({
-                    expertId: apiRes.expertId,
-                    day: moment().format("DD MMM YYYY"),
-                    filterType: ""
-                });
-
-                if (dashboardRes.status === 'error') {
-                    toast.error(dashboardRes.message || "Failed to fetch dashboard data");
-                    setLoading(false);
-                    return;
-                }
-
-                // 4. Success - Store Session and Navigate
-                login(apiRes.expertId, apiRes.token);
+                // Store session and navigate
+                login(res.expertId, res.token);
                 toast.success("Login Successful!");
                 navigate('/dashboard');
-
             } else {
-                toast.error(apiRes.Message || "Backend login failed");
+                toast.error(res.message || "Verification failed");
             }
         } catch (error) {
-            console.error(error);
+            console.error("Verify OTP Error:", error);
             toast.error("Invalid OTP or Verification Failed");
         } finally {
             setLoading(false);
@@ -143,8 +93,6 @@ const LoginScreen = () => {
                     <h1 className="text-3xl font-bold text-primary-600 mb-2">Grad Expert</h1>
                     <p className="text-gray-500">Expert Panel Access</p>
                 </div>
-
-                <div id="recaptcha-container"></div>
 
                 {step === 'PHONE' ? (
                     <div className="space-y-6">
@@ -197,7 +145,7 @@ const LoginScreen = () => {
                             {loading ? 'Verifying...' : 'Verify & Login'}
                         </button>
                         <button
-                            onClick={() => setStep('PHONE')}
+                            onClick={() => { setStep('PHONE'); setOtp(''); setRequestId(null); }}
                             className="w-full text-center text-sm text-primary-600 hover:text-primary-500"
                         >
                             Change Phone Number

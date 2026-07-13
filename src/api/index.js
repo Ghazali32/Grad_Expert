@@ -1,22 +1,51 @@
 import axios from 'axios';
 import Config from '../config';
 
-const login = async (data) => {
+const sendOtp = async ({ mobile, countryCode = '91', role = 'expert' }) => {
     try {
-        console.log('Logging in with data:', data);
-        const res = await axios.post(`${Config.url}/api/auth/login`, data);
+        const res = await axios.post(`${Config.url}/api/auth/request-sms-otp`, {
+            mobile,
+            countryCode,
+            role,
+        });
         return {
             Status: 'success',
-            Message: res.data.message,
-            token: res.data.token,
-            expertId: res.data.userId,
+            requestId: res.data.requestId,
+            maskedPhone: res.data.maskedPhone,
+            expiresIn: res.data.expiresIn,
+            message: res.data.message,
         };
     } catch (e) {
-        console.error('Login error:', e.response || e);
+        console.error('Send OTP error:', e.response || e);
         if (e.response) {
             return { Status: 'error', ...e.response.data };
         }
-        return { Status: 'error', Message: 'Network Error' };
+        return { Status: 'error', message: 'Network Error' };
+    }
+};
+
+const verifyOtp = async ({ mobile, otp, requestId, role = 'expert', countryCode = '91' }) => {
+    try {
+        const res = await axios.post(`${Config.url}/api/auth/verify-sms-otp`, {
+            mobile,
+            otp,
+            requestId,
+            role,
+            countryCode,
+        });
+        return {
+            Status: 'success',
+            token: res.data.token,
+            expertId: res.data.userId,
+            userType: res.data.userType,
+            message: res.data.message,
+        };
+    } catch (e) {
+        console.error('Verify OTP error:', e.response || e);
+        if (e.response) {
+            return { Status: 'error', ...e.response.data };
+        }
+        return { Status: 'error', message: 'Network Error' };
     }
 };
 
@@ -265,7 +294,8 @@ const addPatientToConnected = async ({ userId, expertId, token }) => {
 };
 
 export default {
-    login,
+    sendOtp,
+    verifyOtp,
     getUserForDashboard,
     getPatientParameterDetails,
     getParameterList,
