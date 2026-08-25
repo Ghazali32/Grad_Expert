@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { FiArrowLeft, FiEdit2, FiFileText, FiImage, FiVolume2 } from 'react-icons/fi';
+import { FiArrowLeft, FiEdit2, FiFileText, FiImage, FiVolume2, FiPlay, FiPause, FiSquare, FiPlus, FiX } from 'react-icons/fi';
 import moment from 'moment';
 import toast from 'react-hot-toast';
 
@@ -16,6 +16,7 @@ const ParameterDetailsScreen = () => {
     const { token } = useAuth();
 
     const parameter = location.state?.parameter;
+    const day = parameter?.day || location.state?.day || moment().format('DD MMM YYYY');
 
     const [loading, setLoading] = useState(true);
     const [isApproved, setIsApproved] = useState(false);
@@ -24,6 +25,12 @@ const ParameterDetailsScreen = () => {
     const [isRecommended, setIsRecommended] = useState(false);
     const [showImageModal, setShowImageModal] = useState(false);
     const [selectedImage, setSelectedImage] = useState(null);
+
+    // Audio states
+    const [isPlaying, setIsPlaying] = useState(false);
+    const [currentTime, setCurrentTime] = useState(0);
+    const [duration, setDuration] = useState(0);
+    const audioRef = useRef(null);
 
     const fetchDetails = async () => {
         setLoading(true);
@@ -35,14 +42,17 @@ const ParameterDetailsScreen = () => {
             // Fetch parameter details
             const detailRes = await API.getPatientParameterDetails({
                 userId: patientId,
-                day: parameter?.day || moment().format('DD MMM YYYY'),
+                day: day,
                 token
             });
 
             if (detailRes.status === 'success') {
-                setParameter1Details(detailRes.form1Details);
+                const form1 = Array.isArray(detailRes.form1Details)
+                    ? (detailRes.form1Details.length > 0 ? detailRes.form1Details[0] : null)
+                    : detailRes.form1Details;
+                setParameter1Details(form1);
                 setParameter2List(detailRes.form2Details || []);
-                setIsRecommended(detailRes.form1Details?.isEnable || false);
+                setIsRecommended(form1?.isEnable || parameter?.isEnable || false);
             }
         } catch (error) {
             toast.error('Failed to fetch parameter details');
@@ -53,10 +63,58 @@ const ParameterDetailsScreen = () => {
     };
 
     useEffect(() => {
-        if (token && parameter) {
+        if (token && patientId) {
             fetchDetails();
         }
-    }, [patientId, token, parameter]);
+    }, [patientId, token, day]);
+
+    // Audio handlers
+    const toggleAudioPlay = () => {
+        if (!audioRef.current) return;
+        if (isPlaying) {
+            audioRef.current.pause();
+            setIsPlaying(false);
+        } else {
+            audioRef.current.play().then(() => {
+                setIsPlaying(true);
+            }).catch((err) => {
+                console.error('Audio playback error:', err);
+                toast.error('Could not play audio');
+            });
+        }
+    };
+
+    const handleStopAudio = () => {
+        if (!audioRef.current) return;
+        audioRef.current.pause();
+        audioRef.current.currentTime = 0;
+        setIsPlaying(false);
+        setCurrentTime(0);
+    };
+
+    const handleTimeUpdate = () => {
+        if (audioRef.current) {
+            setCurrentTime(audioRef.current.currentTime);
+        }
+    };
+
+    const handleLoadedMetadata = () => {
+        if (audioRef.current) {
+            setDuration(audioRef.current.duration || 0);
+        }
+    };
+
+    const handleAudioEnded = () => {
+        setIsPlaying(false);
+        setCurrentTime(0);
+    };
+
+    const formatAudioTime = (timeInSeconds) => {
+        if (isNaN(timeInSeconds) || !isFinite(timeInSeconds)) return '0:00';
+        const minutes = Math.floor(timeInSeconds / 60);
+        const seconds = Math.floor(timeInSeconds % 60);
+        return `${minutes}:${seconds < 10 ? '0' : ''}${seconds}`;
+    };
 
     const handleEditParameter1 = () => {
         if (isRecommended) {
@@ -64,7 +122,7 @@ const ParameterDetailsScreen = () => {
             return;
         }
         navigate(`/patient/${patientId}/parameters/onetime`, {
-            state: { date: parameter?.day, patientId, type: 'update' }
+            state: { date: day, patientId, type: 'update' }
         });
     };
 
@@ -74,19 +132,19 @@ const ParameterDetailsScreen = () => {
             return;
         }
         navigate(`/patient/${patientId}/parameters/therapy/${therapyId}`, {
-            state: { date: parameter?.day, patientId, type: 'update', therapyId }
+            state: { date: day, patientId, type: 'update', therapyId }
         });
     };
 
     const handleAddRecommendation = () => {
         navigate(`/patient/${patientId}/recommendations/add`, {
-            state: { day: parameter?.day, patientId, dayId: parameter?._id }
+            state: { day: day, patientId, dayId: parameter?._id || parameter1Details?._id }
         });
     };
 
     const handleViewRecommendations = () => {
         navigate(`/patient/${patientId}/recommendations`, {
-            state: { day: parameter?.day, patientId }
+            state: { day: day, patientId }
         });
     };
 
@@ -100,13 +158,13 @@ const ParameterDetailsScreen = () => {
         return <Loader />;
     }
 
-    if (!parameter1Details) {
+    if (!parameter1Details && parameter2List.length === 0) {
         return (
             <div className="min-h-screen bg-gray-100">
                 <div className="bg-teal-600 text-white py-8 px-6">
                     <button
                         onClick={() => navigate(-1)}
-                        className="flex items-center gap-2 text-white mb-4 hover:opacity-80"
+                        className="flex items-center gap-2 text-white mb-4 hover:opacity-80 cursor-pointer"
                     >
                         <FiArrowLeft size={20} /> Back
                     </button>
@@ -120,118 +178,245 @@ const ParameterDetailsScreen = () => {
     }
 
     return (
-        <div className="min-h-screen bg-gray-100">
+        <div className="min-h-screen bg-gray-50 pb-12">
             {/* Header */}
-            <div className="bg-teal-600 text-white py-8 px-6">
-                <button
-                    onClick={() => navigate(-1)}
-                    className="flex items-center gap-2 text-white mb-4 hover:opacity-80"
-                >
-                    <FiArrowLeft size={20} /> Back
-                </button>
-                <h1 className="text-3xl font-bold">Parameter Details</h1>
-                <p className="text-teal-100 mt-1">Date: {parameter?.day}</p>
+            <div className="bg-teal-600 text-white py-8 px-6 shadow-sm">
+                <div className="max-w-3xl mx-auto">
+                    <button
+                        onClick={() => navigate(-1)}
+                        className="flex items-center gap-2 text-white mb-4 hover:opacity-80 cursor-pointer transition"
+                    >
+                        <FiArrowLeft size={20} /> Back
+                    </button>
+                    <h1 className="text-3xl font-bold">Parameters Details</h1>
+                    <p className="text-teal-100 mt-1">Date: {day}</p>
+                </div>
             </div>
 
-            {/* Content */}
-            <div className="max-w-3xl mx-auto px-6 py-8 space-y-6">
+            {/* Content Container */}
+            <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 space-y-6">
                 {isRecommended && (
-                    <div className="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded">
-                        ✓ Recommendation has been given for this date
+                    <div className="bg-green-100 border border-green-400 text-green-800 px-4 py-3 rounded-lg flex items-center gap-2 shadow-sm">
+                        <span>✓</span>
+                        <span className="font-medium">Recommendation has been given for this date</span>
                     </div>
                 )}
 
-                {/* Parameter 1 Details */}
-                <div className="bg-white rounded-lg p-6 border-2 border-teal-600">
-                    <div className="flex items-center justify-between mb-4">
-                        <h2 className="text-xl font-bold text-teal-600">Basic Parameters</h2>
-                        {!isRecommended && (
+                {/* Primary Parameters Card (Matching Target Mobile/Web Layout) */}
+                <div className="bg-white rounded-2xl p-6 sm:p-8 border-2 border-teal-600 shadow-sm relative">
+                    {/* Top-Right Edit Button */}
+                    {!isRecommended && (
+                        <div className="flex justify-end mb-2">
                             <button
                                 onClick={handleEditParameter1}
-                                className="flex items-center gap-2 px-3 py-1 bg-blue-100 text-blue-700 rounded text-sm font-semibold hover:bg-blue-200 transition"
+                                className="flex items-center gap-1.5 text-teal-600 hover:text-teal-700 font-bold text-base md:text-lg transition cursor-pointer"
                             >
-                                <FiEdit2 size={16} /> Edit
+                                <FiEdit2 size={20} className="text-teal-600" />
+                                <span>Edit</span>
                             </button>
-                        )}
-                    </div>
+                        </div>
+                    )}
 
-                    <div className="space-y-4">
-                        {/* Urine Output */}
-                        <div className="border-b pb-4">
-                            <p className="text-gray-600 font-semibold">24 hrs Urine Output</p>
-                            <p className="text-gray-800 mt-1">
-                                {parameter1Details?.urineOutputs || '—'} ml
+                    <div className="space-y-6">
+                        {/* Comforts / Discomforts */}
+                        <div>
+                            <h3 className="text-teal-700 font-bold text-lg">Comforts / Discomforts</h3>
+                            <p className="text-gray-900 font-bold text-lg mt-1 whitespace-pre-wrap">
+                                {parameter1Details?.discomforts?.trim() || '—'}
                             </p>
                         </div>
 
-                        {/* Dialysis */}
-                        <div className="border-b pb-4">
-                            <p className="text-gray-600 font-semibold">Going for Dialysis Today?</p>
-                            <p className="text-gray-800 mt-1">
-                                {parameter1Details?.goForDialysisToday === 'yes' ? '✓ Yes' : '✗ No'}
+                        {/* 24hr Feedback / Query */}
+                        <div>
+                            <h3 className="text-teal-700 font-bold text-lg">24hr Feedback / Query</h3>
+                            <p className="text-gray-900 font-bold text-lg mt-1 whitespace-pre-wrap">
+                                {parameter1Details?.feedback?.trim() || '—'}
                             </p>
                         </div>
-
-                        {/* KFT */}
-                        <div className="border-b pb-4">
-                            <p className="text-gray-600 font-semibold">KFT Done?</p>
-                            <p className="text-gray-800 mt-1">
-                                {parameter1Details?.kFTDone === 'yes' ? '✓ Yes' : '✗ No'}
-                            </p>
-                        </div>
-
-                        {/* KFT Values */}
-                        {parameter1Details?.kFTDone === 'yes' && parameter1Details?.kFTValue && (
-                            <div className="bg-teal-50 p-4 rounded-lg">
-                                <p className="font-semibold text-gray-700 mb-3">KFT Values</p>
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div>
-                                        <span className="text-gray-600">Creatinine: </span>
-                                        <span className="font-semibold">{parameter1Details.kFTValue.creatinine || '—'}</span>
-                                    </div>
-                                    <div>
-                                        <span className="text-gray-600">Sodium: </span>
-                                        <span className="font-semibold">{parameter1Details.kFTValue.sodium || '—'}</span>
-                                    </div>
-                                    <div>
-                                        <span className="text-gray-600">Potassium: </span>
-                                        <span className="font-semibold">{parameter1Details.kFTValue.potassium || '—'}</span>
-                                    </div>
-                                    <div>
-                                        <span className="text-gray-600">Urea: </span>
-                                        <span className="font-semibold">{parameter1Details.kFTValue.urea || '—'}</span>
-                                    </div>
-                                    <div>
-                                        <span className="text-gray-600">Hemoglobin: </span>
-                                        <span className="font-semibold">{parameter1Details.kFTValue.hemoglobin || '—'}</span>
-                                    </div>
-                                </div>
-                            </div>
-                        )}
 
                         {/* Uploaded Report */}
-                        {parameter1Details?.uploadFile && (
-                            <div className="border-t pt-4">
-                                <p className="text-gray-600 font-semibold mb-2">Uploaded Report</p>
-                                <button
-                                    onClick={() => openFile(parameter1Details.uploadFile)}
-                                    className="flex items-center gap-2 px-4 py-2 bg-red-100 text-red-700 rounded hover:bg-red-200 transition"
-                                >
-                                    <FiFileText size={18} />
-                                    View Report
-                                </button>
+                        <div>
+                            <div className="flex flex-wrap items-baseline gap-2">
+                                <h3 className="text-teal-700 font-bold text-lg">Uploaded Report</h3>
+                                {parameter1Details?.uploadFile ? (
+                                    <button
+                                        onClick={() => openFile(parameter1Details.uploadFile)}
+                                        className="inline-flex items-center gap-1.5 text-blue-600 hover:text-blue-800 font-bold text-base underline cursor-pointer ml-1"
+                                    >
+                                        <FiFileText size={18} />
+                                        {parameter1Details.uploadFileName || 'View Report'}
+                                    </button>
+                                ) : (
+                                    <span className="text-gray-900 font-bold text-base ml-1">No report(s) uploaded</span>
+                                )}
                             </div>
-                        )}
+                        </div>
+
+                        {/* Uploaded Images */}
+                        <div>
+                            <h3 className="text-teal-700 font-bold text-lg mb-3">Uploaded Images</h3>
+                            {parameter1Details?.imagesList && parameter1Details.imagesList.length > 0 ? (
+                                <div className="flex flex-wrap gap-3">
+                                    {parameter1Details.imagesList.map((img, i) => (
+                                        <button
+                                            key={i}
+                                            type="button"
+                                            onClick={() => {
+                                                setSelectedImage(img);
+                                                setShowImageModal(true);
+                                            }}
+                                            className="w-24 h-24 sm:w-28 sm:h-28 rounded-lg border border-gray-300 hover:border-teal-600 overflow-hidden shadow-sm hover:shadow-md transition group focus:outline-none cursor-pointer"
+                                        >
+                                            <img
+                                                src={img}
+                                                alt={`Uploaded ${i + 1}`}
+                                                className="w-full h-full object-cover group-hover:scale-105 transition duration-200"
+                                            />
+                                        </button>
+                                    ))}
+                                </div>
+                            ) : (
+                                <p className="text-gray-900 font-bold text-base">No image(s) uploaded</p>
+                            )}
+                        </div>
+
+                        {/* Uploaded Audio */}
+                        <div>
+                            <h3 className="text-teal-700 font-bold text-lg mb-3">Uploaded Audio</h3>
+                            {parameter1Details?.audioFileUrl ? (
+                                <div>
+                                    <div className="flex items-center gap-3">
+                                        {/* Play / Pause button */}
+                                        <button
+                                            type="button"
+                                            onClick={toggleAudioPlay}
+                                            className="w-16 h-14 rounded-lg border-2 border-teal-600 flex items-center justify-center text-teal-600 hover:bg-teal-50 active:bg-teal-100 transition shadow-sm cursor-pointer"
+                                            title={isPlaying ? 'Pause Audio' : 'Play Audio'}
+                                        >
+                                            <div className="w-9 h-9 rounded-full border-2 border-teal-600 flex items-center justify-center">
+                                                {isPlaying ? (
+                                                    <FiPause size={18} className="text-teal-600 fill-teal-600" />
+                                                ) : (
+                                                    <FiPlay size={18} className="text-teal-600 fill-teal-600 ml-0.5" />
+                                                )}
+                                            </div>
+                                        </button>
+
+                                        {/* Stop button */}
+                                        <button
+                                            type="button"
+                                            onClick={handleStopAudio}
+                                            className="w-16 h-14 rounded-lg border-2 border-teal-600 flex items-center justify-center text-teal-600 hover:bg-teal-50 active:bg-teal-100 transition shadow-sm cursor-pointer"
+                                            title="Stop Audio"
+                                        >
+                                            <div className="w-9 h-9 rounded-full border-2 border-teal-600 flex items-center justify-center">
+                                                <FiSquare size={14} className="text-teal-600 fill-teal-600" />
+                                            </div>
+                                        </button>
+
+                                        {/* Audio duration display */}
+                                        {duration > 0 && (
+                                            <span className="text-sm font-semibold text-gray-600 ml-2">
+                                                {formatAudioTime(currentTime)} / {formatAudioTime(duration)}
+                                            </span>
+                                        )}
+                                    </div>
+                                    <audio
+                                        ref={audioRef}
+                                        src={parameter1Details.audioFileUrl}
+                                        onTimeUpdate={handleTimeUpdate}
+                                        onLoadedMetadata={handleLoadedMetadata}
+                                        onEnded={handleAudioEnded}
+                                        className="hidden"
+                                    />
+                                </div>
+                            ) : (
+                                <p className="text-gray-900 font-bold text-base">No audio uploaded</p>
+                            )}
+                        </div>
+
+                        {/* View Recommendation Action Button */}
+                        <div className="pt-2">
+                            <button
+                                onClick={handleViewRecommendations}
+                                className="w-full py-3.5 px-6 bg-teal-600 hover:bg-teal-700 active:bg-teal-800 text-white font-bold rounded-lg text-center shadow-sm transition text-base md:text-lg cursor-pointer"
+                            >
+                                View Recommendation
+                            </button>
+                        </div>
                     </div>
                 </div>
 
+                {/* Additional Clinical Measurements (if present) */}
+                {(parameter1Details?.urineOutputs || parameter1Details?.goForDialysisToday === 'yes' || parameter1Details?.kFTDone === 'yes') && (
+                    <div className="bg-white rounded-2xl p-6 border-2 border-teal-600 shadow-sm">
+                        <h2 className="text-xl font-bold text-teal-600 mb-4">Basic Parameters</h2>
+                        <div className="space-y-4">
+                            {parameter1Details?.urineOutputs && (
+                                <div className="border-b pb-4">
+                                    <p className="text-gray-600 font-semibold">24 hrs Urine Output</p>
+                                    <p className="text-gray-800 font-semibold mt-1">
+                                        {parameter1Details.urineOutputs} ml
+                                    </p>
+                                </div>
+                            )}
+
+                            {parameter1Details?.goForDialysisToday && (
+                                <div className="border-b pb-4">
+                                    <p className="text-gray-600 font-semibold">Going for Dialysis Today?</p>
+                                    <p className="text-gray-800 font-semibold mt-1">
+                                        {parameter1Details.goForDialysisToday === 'yes' ? '✓ Yes' : '✗ No'}
+                                    </p>
+                                </div>
+                            )}
+
+                            {parameter1Details?.kFTDone && (
+                                <div className="border-b pb-4">
+                                    <p className="text-gray-600 font-semibold">KFT Done?</p>
+                                    <p className="text-gray-800 font-semibold mt-1">
+                                        {parameter1Details.kFTDone === 'yes' ? '✓ Yes' : '✗ No'}
+                                    </p>
+                                </div>
+                            )}
+
+                            {parameter1Details?.kFTDone === 'yes' && parameter1Details?.kFTValue && (
+                                <div className="bg-teal-50 p-4 rounded-lg">
+                                    <p className="font-semibold text-gray-700 mb-3">KFT Values</p>
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <div>
+                                            <span className="text-gray-600">Creatinine: </span>
+                                            <span className="font-semibold">{parameter1Details.kFTValue.creatinine || '—'}</span>
+                                        </div>
+                                        <div>
+                                            <span className="text-gray-600">Sodium: </span>
+                                            <span className="font-semibold">{parameter1Details.kFTValue.sodium || '—'}</span>
+                                        </div>
+                                        <div>
+                                            <span className="text-gray-600">Potassium: </span>
+                                            <span className="font-semibold">{parameter1Details.kFTValue.potassium || '—'}</span>
+                                        </div>
+                                        <div>
+                                            <span className="text-gray-600">Urea: </span>
+                                            <span className="font-semibold">{parameter1Details.kFTValue.urea || '—'}</span>
+                                        </div>
+                                        <div>
+                                            <span className="text-gray-600">Hemoglobin: </span>
+                                            <span className="font-semibold">{parameter1Details.kFTValue.hemoglobin || '—'}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                )}
+
                 {/* Parameter 2 (Therapy) Details */}
                 {parameter2List.length > 0 && (
-                    <div className="bg-white rounded-lg p-6 border-2 border-teal-600">
+                    <div className="bg-white rounded-2xl p-6 border-2 border-teal-600 shadow-sm">
                         <h2 className="text-xl font-bold text-teal-600 mb-4">Therapy Parameters</h2>
                         <div className="space-y-4">
                             {parameter2List.map((therapy, index) => (
-                                <div key={index} className="border rounded-lg p-4 bg-gray-50">
+                                <div key={index} className="border rounded-xl p-4 bg-gray-50">
                                     <div className="flex items-center justify-between mb-3">
                                         <h3 className="font-semibold text-gray-700">
                                             Therapy {index + 1}
@@ -239,7 +424,7 @@ const ParameterDetailsScreen = () => {
                                         {!isRecommended && (
                                             <button
                                                 onClick={() => handleEditParameter2(therapy._id)}
-                                                className="flex items-center gap-2 px-3 py-1 bg-blue-100 text-blue-700 rounded text-sm font-semibold hover:bg-blue-200 transition"
+                                                className="flex items-center gap-2 px-3 py-1 bg-blue-100 text-blue-700 rounded text-sm font-semibold hover:bg-blue-200 transition cursor-pointer"
                                             >
                                                 <FiEdit2 size={16} /> Edit
                                             </button>
@@ -301,11 +486,12 @@ const ParameterDetailsScreen = () => {
                                                             {therapy.imagesList.map((img, i) => (
                                                                 <button
                                                                     key={i}
+                                                                    type="button"
                                                                     onClick={() => {
                                                                         setSelectedImage(img);
                                                                         setShowImageModal(true);
                                                                     }}
-                                                                    className="w-20 h-20 rounded border border-gray-300 overflow-hidden hover:border-teal-600 transition"
+                                                                    className="w-20 h-20 rounded border border-gray-300 overflow-hidden hover:border-teal-600 transition cursor-pointer"
                                                                 >
                                                                     <img
                                                                         src={img}
@@ -342,34 +528,27 @@ const ParameterDetailsScreen = () => {
                     </div>
                 )}
 
-                {/* Recommendations Section */}
-                <div className="bg-white rounded-lg p-6 border-2 border-teal-600">
-                    <div className="flex items-center justify-between mb-4">
-                        <h2 className="text-xl font-bold text-teal-600">Recommendations</h2>
-                        <div className="flex gap-2">
-                            <button
-                                onClick={handleViewRecommendations}
-                                className="px-4 py-2 bg-teal-100 text-teal-700 rounded font-semibold hover:bg-teal-200 transition"
-                            >
-                                View All
-                            </button>
-                            {isApproved && !isRecommended && (
-                                <button
-                                    onClick={handleAddRecommendation}
-                                    className="px-4 py-2 bg-blue-600 text-white rounded font-semibold hover:bg-blue-700 transition"
-                                >
-                                    + Add Recommendation
-                                </button>
-                            )}
+                {/* Recommendations Shortcut Card */}
+                {isApproved && !isRecommended && (
+                    <div className="bg-white rounded-2xl p-6 border-2 border-teal-600 shadow-sm flex items-center justify-between">
+                        <div>
+                            <h2 className="text-lg font-bold text-teal-700">Add Recommendation</h2>
+                            <p className="text-sm text-gray-500">Provide recommendations for this day</p>
                         </div>
+                        <button
+                            onClick={handleAddRecommendation}
+                            className="px-4 py-2 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 transition flex items-center gap-1.5 cursor-pointer"
+                        >
+                            <FiPlus size={18} /> Add
+                        </button>
                     </div>
-                </div>
+                )}
 
-                {/* Navigation Buttons */}
-                <div className="flex gap-3">
+                {/* Navigation Button */}
+                <div>
                     <button
                         onClick={() => navigate(-1)}
-                        className="flex-1 px-6 py-3 border rounded-lg font-semibold text-gray-700 hover:bg-gray-100 transition"
+                        className="w-full px-6 py-3 border border-gray-300 rounded-xl font-semibold text-gray-700 hover:bg-gray-100 transition cursor-pointer bg-white shadow-sm"
                     >
                         Back
                     </button>
@@ -383,19 +562,20 @@ const ParameterDetailsScreen = () => {
                     onClick={() => setShowImageModal(false)}
                 >
                     <div
-                        className="relative max-w-2xl w-full"
+                        className="relative max-w-3xl w-full flex flex-col items-center"
                         onClick={(e) => e.stopPropagation()}
                     >
                         <img
                             src={selectedImage}
                             alt="Full view"
-                            className="w-full h-auto rounded-lg"
+                            className="max-h-[85vh] w-auto max-w-full rounded-lg shadow-2xl object-contain"
                         />
                         <button
                             onClick={() => setShowImageModal(false)}
-                            className="absolute top-2 right-2 bg-white rounded-full p-2 hover:bg-gray-200"
+                            className="absolute -top-3 -right-3 bg-white text-gray-800 rounded-full p-2 hover:bg-gray-200 shadow-lg cursor-pointer transition"
+                            title="Close"
                         >
-                            ✕
+                            <FiX size={20} />
                         </button>
                     </div>
                 </div>

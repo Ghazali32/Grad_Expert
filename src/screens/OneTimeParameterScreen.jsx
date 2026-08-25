@@ -24,6 +24,8 @@ const OneTimeParameterScreen = () => {
     const [saving, setSaving] = useState(false);
 
     // Form states
+    const [discomforts, setDiscomforts] = useState('');
+    const [feedback, setFeedback] = useState('');
     const [urineSample, setUrineSample] = useState('');
     const [dialysisChecked, setDialysisChecked] = useState('no');
     const [kftDone, setKftDone] = useState('no');
@@ -55,20 +57,25 @@ const OneTimeParameterScreen = () => {
             });
 
             if (detailRes.status === 'success') {
-                setParameter1Details(detailRes.form1Details);
+                const form1 = Array.isArray(detailRes.form1Details)
+                    ? (detailRes.form1Details.length > 0 ? detailRes.form1Details[0] : null)
+                    : detailRes.form1Details;
+                setParameter1Details(form1);
                 setParameter2Details(detailRes.form2Details || []);
 
                 // Populate form if editing
-                if (detailRes.form1Details) {
-                    setUrineSample(detailRes.form1Details.urineOutputs || '');
-                    setDialysisChecked(detailRes.form1Details.goForDialysisToday || 'no');
-                    setKftDone(detailRes.form1Details.kFTDone || 'no');
-                    setCreatinine(detailRes.form1Details.kFTValue?.creatinine || '');
-                    setSodium(detailRes.form1Details.kFTValue?.sodium || '');
-                    setPotassium(detailRes.form1Details.kFTValue?.potassium || '');
-                    setUrea(detailRes.form1Details.kFTValue?.urea || '');
-                    setHemoglobin(detailRes.form1Details.kFTValue?.hemoglobin || '');
-                    setUploadFile(detailRes.form1Details.uploadFile);
+                if (form1) {
+                    setDiscomforts(form1.discomforts || '');
+                    setFeedback(form1.feedback || '');
+                    setUrineSample(form1.urineOutputs ? String(form1.urineOutputs) : '');
+                    setDialysisChecked(form1.goForDialysisToday || 'no');
+                    setKftDone(form1.kFTDone || 'no');
+                    setCreatinine(form1.kFTValue?.creatinine || '');
+                    setSodium(form1.kFTValue?.sodium || '');
+                    setPotassium(form1.kFTValue?.potassium || '');
+                    setUrea(form1.kFTValue?.urea || '');
+                    setHemoglobin(form1.kFTValue?.hemoglobin || '');
+                    setUploadFile(form1.uploadFile);
                     setIsEditing(true);
                 }
             }
@@ -89,18 +96,8 @@ const OneTimeParameterScreen = () => {
     const validateForm = () => {
         const numberFormat = /^[0-9]*\.?[0-9]+$/;
 
-        if (!urineSample.trim()) {
-            toast.error('Please enter urine sample value');
-            return false;
-        }
-
-        if (!urineSample.trim().match(numberFormat)) {
+        if (urineSample.trim() && !urineSample.trim().match(numberFormat)) {
             toast.error('Invalid urine sample value. Please enter a valid number.');
-            return false;
-        }
-
-        if (parameter2Details.length === 0) {
-            toast.error('Please add at least one therapy parameter.');
             return false;
         }
 
@@ -120,7 +117,9 @@ const OneTimeParameterScreen = () => {
         setSaving(true);
         try {
             const submitData = {
-                urineOutputs: urineSample.trim(),
+                discomforts: discomforts.trim(),
+                feedback: feedback.trim(),
+                urineOutputs: urineSample.trim() || null,
                 goForDialysisToday: dialysisChecked,
                 kFTDone: kftDone,
                 kFTValue: {
@@ -178,7 +177,7 @@ const OneTimeParameterScreen = () => {
     }
 
     return (
-        <div className="min-h-screen bg-gray-100">
+        <div className="min-h-screen bg-gray-100 pb-12">
             {/* Header */}
             <div className="bg-teal-600 text-white py-8 px-6">
                 <button
@@ -201,7 +200,35 @@ const OneTimeParameterScreen = () => {
 
                 {/* Parameter 1 Form */}
                 <div className="bg-white rounded-lg p-6 border-2 border-teal-600 mb-6">
-                    <h2 className="text-xl font-bold text-teal-600 mb-4">Basic Parameters</h2>
+                    <h2 className="text-xl font-bold text-teal-600 mb-4">Patient Parameters</h2>
+
+                    {/* Comforts / Discomforts */}
+                    <div className="mb-4">
+                        <label className="block text-gray-700 font-semibold mb-2">
+                            Comforts / Discomforts
+                        </label>
+                        <textarea
+                            value={discomforts}
+                            onChange={(e) => setDiscomforts(e.target.value)}
+                            rows={3}
+                            className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-teal-500 outline-none"
+                            placeholder="Describe any comforts or discomforts..."
+                        />
+                    </div>
+
+                    {/* 24hr Feedback / Query */}
+                    <div className="mb-4">
+                        <label className="block text-gray-700 font-semibold mb-2">
+                            24hr Feedback / Query
+                        </label>
+                        <textarea
+                            value={feedback}
+                            onChange={(e) => setFeedback(e.target.value)}
+                            rows={3}
+                            className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-teal-500 outline-none"
+                            placeholder="Enter 24hr feedback or query..."
+                        />
+                    </div>
 
                     {/* Urine Sample */}
                     <div className="mb-4">
@@ -283,7 +310,7 @@ const OneTimeParameterScreen = () => {
 
                     {/* KFT Values */}
                     {kftDone === 'yes' && (
-                        <div className="space-y-4 p-4 bg-teal-50 rounded-lg">
+                        <div className="space-y-4 p-4 bg-teal-50 rounded-lg mb-4">
                             <h3 className="font-semibold text-gray-700">KFT Values</h3>
 
                             <div>
@@ -420,7 +447,7 @@ const OneTimeParameterScreen = () => {
 
                     <button
                         onClick={handleAddTherapy}
-                        className="w-full bg-blue-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-blue-700 transition"
+                        className="w-full bg-blue-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-blue-700 transition cursor-pointer"
                     >
                         + Add Therapy Parameter
                     </button>
@@ -430,14 +457,14 @@ const OneTimeParameterScreen = () => {
                 <div className="flex gap-3">
                     <button
                         onClick={() => navigate(-1)}
-                        className="flex-1 px-6 py-3 border rounded-lg font-semibold text-gray-700 hover:bg-gray-100 transition"
+                        className="flex-1 px-6 py-3 border rounded-lg font-semibold text-gray-700 hover:bg-gray-100 transition cursor-pointer"
                     >
                         Cancel
                     </button>
                     <button
                         onClick={handleSave}
                         disabled={!isApproved || saving}
-                        className="flex-1 bg-teal-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed transition"
+                        className="flex-1 bg-teal-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
                     >
                         {saving ? 'Saving...' : 'Save Parameters'}
                     </button>

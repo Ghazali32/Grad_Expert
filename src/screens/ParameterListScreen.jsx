@@ -45,7 +45,10 @@ const ParameterListScreen = () => {
             const today = moment().format('DD MMM YYYY');
             const detailRes = await API.getPatientParameterDetails({ userId: patientId, day: today, token });
             if (detailRes.status === 'success') {
-                setForm1Details(detailRes.form1Details);
+                const form1 = Array.isArray(detailRes.form1Details)
+                    ? (detailRes.form1Details.length > 0 ? detailRes.form1Details[0] : null)
+                    : detailRes.form1Details;
+                setForm1Details(form1);
                 setForm2Details(detailRes.form2Details || []);
             }
         } catch (error) {
